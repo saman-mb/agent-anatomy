@@ -18,40 +18,28 @@ and the house rules (system prompt), the chef decides the *next single action*
 dishes or run the till; the kitchen (agent.py) routes those.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure OpenAI Service. Same call shape; you'd set response_format to
-{"type": "json_object"} (or a JSON schema for true structured outputs). Every
-request passes through Azure AI Content Safety: prompts AND completions are
-scored for hate/violence/self-harm/sexual content. A blocked completion returns
-finish_reason="content_filter" with no text — so in production this adapter has
-a THIRD branch besides tool_call/final_answer: "the platform refused".
+This toy runs ONE agent calling a local model. At scale the picture changes
+completely:
 
-================================================================================
-4. PRODUCTION TOPOLOGY — k8s, multi-agent, real infra (NOT this in-process call)
-================================================================================
-In prod this class does NOT requests.post() to localhost. Picture it:
+  [agent pod] --HTTP--> [model-gateway] --> [GPU inference fleet]
+   (1000s, CPU pods)     (k8s Service)      (vLLM/TGI, autoscaled)
 
-  [agent pod] --HTTP--> [model-gateway Service] --> [fleet of GPU inference pods]
-   (1000s, a               (k8s Service /            (vLLM/TGI/Triton, autoscaled
-    Job or Deployment)      internal DNS, LB)         SEPARATELY from agent pods)
-
-- SEPARATE SCALING: agent pods are cheap CPU pods and scale on agent count; the
-  GPU inference tier scales on queue depth (KEDA/HPA on pending tokens). You
-  never co-locate them — 10,000 idle agents must not pin 10,000 GPUs.
-- ADMISSION CONTROL: the gateway runs a priority queue + per-tenant token
-  budgets so a runaway agent can't starve the fleet. Backpressure (429) flows
-  back here and we retry with backoff+jitter or shed to a smaller model.
-- RESILIENCE: per-call timeout, retries, circuit breaker. A model node dying
-  trips the breaker and we fail over — one bad pod must not stall the loop.
-- CACHING: prompt-prefix/KV cache in the serving tier; an optional semantic
-  cache (Redis) short-circuits identical calls before they hit a GPU at all.
-- IDENTITY & SECRETS: no API key in code. Workload identity (SPIFFE/mTLS or
-  Azure Workload Identity) authenticates the agent pod to the gateway; keys
-  come from Key Vault / k8s Secrets, rotated out of band.
-- OBSERVABILITY: a request_id/trace_id is propagated (OpenTelemetry) so one
-  agent's call can be followed across gateway, GPU pod, and safety classifier.
-  Metrics: time-to-first-token, tokens/s, queue wait, breaker state.
+- SEPARATE SCALING: agent pods are cheap CPU; GPU tier scales on queue depth.
+  10,000 idle agents must not pin 10,000 GPUs.
+- ADMISSION CONTROL: gateway runs priority queue + per-tenant token budgets so
+  a runaway agent can't starve the fleet. Backpressure (429) flows back and we
+  retry with backoff+jitter or shed to a smaller model.
+- RESILIENCE: per-call timeout, retries, circuit breaker. One bad GPU pod must
+  not stall 1000s of agent loops.
+- CACHING: prompt-prefix/KV cache in the serving tier; semantic cache
+  (Redis) short-circuits identical calls before they hit a GPU.
+- IDENTITY: no API key in code. Workload identity (SPIFFE/mTLS) authenticates
+  the agent pod to the gateway; keys come from a secrets manager, rotated.
+- OBSERVABILITY: request_id/trace_id propagated via OpenTelemetry across
+  gateway, GPU pod, and safety classifier. Metrics: TTFT, tokens/s, queue
+  wait, breaker state.
 """
 
 import json

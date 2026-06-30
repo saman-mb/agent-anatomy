@@ -36,18 +36,25 @@ consistency is "which dish did most tasters independently choose?" — no sommel
 needed, just a headcount.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Inference (chat completions) supports n > 1 in the request payload:
-  POST /openai/deployments/{model}/chat/completions
-  {"n": 5, "temperature": 0.7, ...}
-This returns 5 candidates in one HTTP round-trip — more efficient than 5
-separate calls because the server can batch the decoding. The scoring step is
-then an Azure AI Evaluation pipeline call.
-
-For process reward models (scoring intermediate steps, not just final answers):
-Azure does not yet expose this natively (2025). The pattern is to call the
-judge endpoint separately for each step and aggregate.
+When 1000s of agents each run best-of-N with N=4-16, inference demand multiplies
+fast. Architectural patterns:
+  • Batched inference → queue candidates into a message broker (Kafka, SQS),
+    drain in batches to the model endpoint — amortises connection overhead and
+    fills GPU utilization.
+  • Candidate scoring at scale → deploy scorer models as separate microservices
+    with their own connection pools; score requests are stateless and parallel-
+    isable across many instances.
+  • Shared candidate cache → Redis/Memcached keyed by (prompt_hash, seed) so
+    duplicate or overlapping prompts across agents don't re-generate or
+    re-score.
+  • Budget enforcement → a centralised rate-limiter (token bucket in Redis)
+    enforces per-agent or per-tenant inference budgets; prevents runaway N from
+    saturating the fleet.
+  • Process reward models → run step-scoring as a sidecar or event-driven
+    function per agent; aggregate results via an event log (event-sourcing)
+    rather than synchronous RPC.
 
 """
 

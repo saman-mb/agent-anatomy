@@ -34,16 +34,39 @@ With MCP: one standard order form works for every depot. Adding a new supplier
 means deploying a new server, not changing the kitchen.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure API Management (APIM) connector pattern. The MCPClient is the generated
-SDK/connector for an APIM-fronted service. The register_mcp_tools() bridge is
-the Logic Apps / Power Automate "connector" that maps external API operations
-into the internal tool vocabulary of an Azure AI Agent. In the Azure AI Foundry
-SDK, this is called a "tool plugin" — the agent discovers remote capabilities
-via OpenAPI spec (their equivalent of tools/list) and invokes them via HTTP.
-MCP is a vendor-neutral version of that same pattern, now converging across
-OpenAI, Anthropic, Google, and Microsoft.
+At scale the MCPClient becomes the agent's outbound gateway to a fleet of
+distributed tool servers. Key scaling concerns:
+
+- CLIENT-SIDE LOAD BALANCING. Each MCPClient maintains a view of multiple
+  tool server replicas (via registry polling or push updates). Requests are
+  distributed round-robin or least-connections; a server going dark is removed
+  from the pool within seconds.
+
+- CIRCUIT BREAKER. If a tool server fails N consecutive calls, the client
+  opens the circuit and returns a safe fallback (empty result or error) for M
+  seconds. Prevents cascading failures from one bad server to all agents.
+
+- ASYNC BRIDGE. register_mcp_tools() becomes non-blocking. Tool discovery
+  (tools/list) is cached and refreshed periodically; tool calls are dispatched
+  via a message queue with ack/nack semantics. The agent loop never stalls on
+  network I/O.
+
+- MULTI-TENANT ISOLATION. Different agent teams share tool servers but need
+  isolation. Each request carries a tenant token; the server enforces per-tenant
+  quotas and data boundaries. The client injects the token transparently.
+
+- RETRY + DEAD LETTER. Failed tool calls enter a retry queue with exponential
+  backoff. After max retries, they land in a dead-letter topic for manual
+  inspection. No request is silently lost.
+
+- CONNECTION POOLING + HTTP/2. The client multiplexes requests over persistent
+  connections to each tool server. Pools are bounded; excess requests queue
+  locally rather than opening new connections.
+
+The pattern: agent → client pool → circuit breaker → service mesh → tool server.
+Each layer adds durability without the agent loop knowing.
 
 """
 

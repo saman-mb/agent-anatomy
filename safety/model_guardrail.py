@@ -15,7 +15,7 @@ it asks a (small, fast) LLM to SCORE the text across safety categories from 0.0
 (safe) to 1.0 (clearly unsafe). A model trained on thousands of injection and
 abuse examples GENERALISES — it recognises the SHAPE of an attack, not its exact
 words. That is exactly what Llama Guard, Bedrock Guardrails, GCP Model Armor, and
-Azure Content Safety do under the hood.
+Managed content classifiers do under the hood.
 
 Three pieces:
 
@@ -45,14 +45,26 @@ here the failure is the model's judgement, and we choose availability. At true
 production scale with a hardened classifier you may flip this to fail-closed.)
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Content Safety — the "Prompt Shield" API scores a prompt for jailbreak /
-injection risk and returns per-category severity; the text-moderation API scores
-hate / sexual / violence / self-harm on a 0-7 severity scale. You set a severity
-threshold (our `threshold`) and block above it. It runs on BOTH the prompt
-(before_llm) and the completion (before_final), exactly like the two hook events
-this file exposes. The category list here maps onto Content Safety's categories.
+Running a classifier model per agent call at fleet scale is expensive. Patterns:
+  • Shared classifier service → deploy ModelGuardrail as a microservice with a
+    connection-pooled model endpoint; all agents call the same service, sharing
+    GPU/CPU and model weights.
+  • Batched scoring → buffer incoming texts in a message queue, score in batches
+    (N at a time) to maximise throughput; return results via correlated response
+    channels.
+  • Tiered screening → run cheap regex/guardrails.py first; only route uncertain
+    scores (0.3-0.7) to the expensive classifier. Saves 60-80% of classifier
+    calls.
+  • Model caching → edge-cache or sidecar-cache classifier results for identical
+    prompts across agents (same prompt hash = same score).
+  • Fail-open at scale → circuit-break the classifier itself; if it's down,
+    degrade to regex-only (fail-open). A flaky classifier must not become a
+    fleet-wide bottleneck.
+  • Policy engine integration → externalise thresholds into a policy engine
+    (Open Policy Agent, Cedar) so teams tune per-tenant risk without redeploying
+    the classifier.
 
 """
 
@@ -97,7 +109,7 @@ class ModelGuardrail:
     the module docstring for why availability beats strictness for an AUXILIARY
     layer — and why production may flip this once the classifier is an SLO citizen.
 
-    PROD EQUIVALENT: Llama Guard / Bedrock Guardrails / Model Armor / Azure Content
+    PROD EQUIVALENT: Llama Guard / Bedrock Guardrails / Model Armor / any managed
     Safety. Same shape — text in, per-category severity out, threshold to a verdict.
     """
 

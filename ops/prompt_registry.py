@@ -24,13 +24,23 @@ table section, and the SAME section always gets the SAME menu for the whole
 service, so when a dish comes back you know exactly which recipe made it.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Foundry prompt management (formerly the Prompt flow asset store): a
-versioned catalogue of prompt templates with variants you can deploy and compare.
-The variant routing and the link to the evaluation runs are the same shape as
-what we build here — a versioned store plus deterministic A/B assignment plus a
-hook into the eval framework.
+The prompt store is a versioned catalogue backed by a distributed database
+(PostgreSQL with replication, or a schema-aware KV store like etcd). Templates
+are immutable once registered — writes go to a primary, reads hit replicas via
+a read-through cache (Redis or a CDN edge cache for static versions).
+
+Variant routing: a stateless routing service (microservice or sidecar) holds
+the A/B assignment map in memory and refreshes from the store on a background
+cycle. Each agent instance calls the router once per session to get its variant,
+then caches the result locally. Deterministic hashing on session_id ensures the
+same session always gets the same variant, even across pod restarts.
+
+Rollbacks: atomic version swaps update a pointer (latest_version for each prompt
+name) in a single transaction. All instances pick up the new pointer on their
+next cache refresh — no redeploy required. Canary rollouts push new versions to
+a subset of instances first, monitored by the eval framework's regression gate.
 
 """
 

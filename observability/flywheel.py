@@ -27,19 +27,27 @@ improves — not because someone rewrote the recipe book by hand, but because th
 best real-world service events accumulated into it automatically.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure Machine Learning Datasets + Azure AI Studio fine-tuning. On Azure you'd:
-  1. Export trajectories to Azure Blob Storage in JSONL (the same format as here).
-  2. Register the blob path as an AML Dataset (lineage, versioning, schema
-     validation come for free).
-  3. Kick off an AML fine-tuning job that reads the dataset and runs SFT
-     (supervised fine-tuning) or DPO (direct preference optimisation).
-  4. Register the resulting model checkpoint and swap it into the agent's LLM
-     endpoint.
-The JSONL schema we write here intentionally matches the format Azure OpenAI and
-Vertex AI expect for fine-tuning uploads — it's the lowest-common-denominator
-interchange format.
+At scale, trajectory export becomes a streaming data pipeline:
+
+  - Each agent instance writes trajectories to a local buffer (file or
+    in-memory queue). A background flusher batches and ships to shared
+    storage (S3-compatible object store, distributed FS, or a data lake).
+  - Schema registry (Confluent, Glue, or a simple DB table) versions the
+    JSONL schema. Instances check compatibility before writing.
+  - Reward scoring is decoupled: trajectories land in a staging area,
+    then an offline batch job (Spark, Beam, or a managed training service)
+    scores them with a reward model and writes (trajectory, reward) pairs.
+  - Model registration: after training, the new checkpoint is pushed to a
+    model registry (MLflow, Weights & Biases, or a simple artifact store).
+    Agent instances pull the latest model version on next startup or via
+    a hot-reload signal from a control plane.
+  - Backpressure: if the export queue fills (storage unreachable), agents
+    local-buffer and retry with exponential backoff — they never block
+    the agent loop.
+  - The JSONL schema is the interchange format — it stays vendor-neutral
+    so any training framework can consume it.
 
 """
 

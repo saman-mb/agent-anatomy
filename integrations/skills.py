@@ -42,17 +42,38 @@ The recipe card locked in the cabinet is the skill body (loaded on demand,
 expensive). The cabinet key is the load_skill tool.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Foundry "Prompt Flows" + Azure Cognitive Search. The manifest is an
-index entry (small, always queryable). The full skill body is a document in Blob
-Storage retrieved on demand. The make_skills_provider() function is the Retrieval
-Augmented Generation (RAG) seam: it injects the manifest into every prompt, then
-the load_skill tool triggers a point-retrieval of the full document when needed.
+With thousands of agents, loading skills from local disk breaks. Scaling
+concerns:
 
-In Azure you'd store skills in a Blob container with a consistent folder schema
-(skill-name/SKILL.md), use Azure AI Search to surface the manifest, and return a
-SAS URL or content on the load_skill call.
+- CENTRALIZED SKILL STORE. Skills live in a distributed DB (PostgreSQL,
+  DynamoDB) or object store (S3-compatible) with a search index (Elasticsearch,
+  Meilisearch). The manifest is an index entry; the body is a blob retrieved on
+  demand. Consistent folder schema (skill-name/SKILL.md) maps to key-value keys.
+
+- CDN + CACHING. Skill bodies are immutable once published. A CDN or local
+  cache (Redis) serves frequently loaded skills. Cache invalidation is
+  publish-once with a version stamp — no TTL drift.
+
+- PROGRESSIVE DISCLOSURE AT SCALE. The manifest is injected into agent prompts
+  via a sidecar or API gateway that intercepts every turn. The gateway maintains
+  a shared manifest index; individual agents never query the DB directly.
+
+- ACCESS CONTROL. A policy engine (OPA, Cedar) gates which agents can load
+  which skills. The manifest is filtered per-agent before injection. Sensitive
+  skills are only visible to agents with the right role token.
+
+- AUDIT + ANALYTICS. Every load_skill call logs to a streaming pipeline
+  (Kafka → warehouse). Teams track which skills are used, by which agents,
+  and how often. This feeds back into manifest ordering (most-used first).
+
+- VERSIONING. Skills carry a semver stamp. The manifest index supports
+  version-aware queries — agents pin to a version range, upgrades roll out
+  gradually via canary or blue-green deployment of the skill store.
+
+The pattern: agent → manifest cache → load_skill → CDN/DB → cached body.
+No agent hits the origin store on every turn.
 
 """
 
@@ -80,7 +101,7 @@ import pathlib
 # Resolve the skills/ directory relative to THIS file so the runtime works
 # regardless of the working directory the caller uses.
 _HERE = pathlib.Path(__file__).parent
-SKILLS_DIR = _HERE / "skills"
+SKILLS_DIR = _HERE.parent / "skills"
 
 
 def _parse_skill_md(path: pathlib.Path) -> dict:

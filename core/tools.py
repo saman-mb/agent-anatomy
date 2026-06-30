@@ -16,15 +16,7 @@ some knives sit in a locked case (auth_enabled). The chef reads labels and picks
 — knives are not welded to the chef's hands.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
-================================================================================
-Azure API Management (APIM). It fronts your backend APIs with a catalogue,
-schema enforcement, per-API auth/keys, and rate limits — our auth_enabled flag
-is the toy version of APIM's subscription/policy layer. In production an agent's
-"tools" are very often just APIM-fronted REST APIs.
-
-================================================================================
-4. PRODUCTION TOPOLOGY — why this is NOT an in-process dict at scale
+3. AT SCALE (1000s of agent instances)
 ================================================================================
 Two things in this file are fake-for-the-demo: (a) the registry is an in-memory
 dict, and (b) a tool's handler is a local Python function. Both change.
@@ -42,18 +34,18 @@ dict, and (b) a tool's handler is a local Python function. Both change.
   THE TOOLS become independent microservices, not functions:
     registry.call(name, args)  -->  authenticated RPC/HTTP to
     tool-<name>.tools.svc.cluster.local  (its own Deployment/pods)
-  fronted by an API gateway (APIM / Envoy). So call() in prod is a network call
-  with: a per-tool TIMEOUT, an IDEMPOTENCY KEY (so a retry doesn't run the side
-  effect twice), per-tenant RATE LIMITS/QUOTAS, and real AUTHZ.
+  fronted by an API gateway. So call() in prod is a network call
+  with: a per-tool TIMEOUT, an IDEMPOTENCY KEY (so a retry doesn't run the
+  side effect twice), per-tenant RATE LIMITS/QUOTAS, and real AUTHZ.
 
   AUTH stops being a bool: the agent pod presents a workload identity
   (SPIFFE/mTLS or OIDC); the gateway checks "may THIS agent call THIS tool
-  version?" against centrally-stored policy. The tool can't authorise itself and
-  neither can the agent — the gateway is the policy decision point.
+  version?" against centrally-stored policy. The tool can't authorise itself
+  and neither can the agent — the gateway is the policy decision point.
 
-  RESULT FLOW: every call emits a span (trace_id propagated from the LLM call)
-  and structured success/failure that the loop persists to state.py — so a
-  resumed agent on a DIFFERENT pod sees exactly what the original tried.
+  RESULT FLOW: every call emits a span (trace_id propagated from the LLM
+  call) and structured success/failure that the loop persists to state.py —
+  so a resumed agent on a DIFFERENT pod sees exactly what the original tried.
 """
 
 from dataclasses import dataclass

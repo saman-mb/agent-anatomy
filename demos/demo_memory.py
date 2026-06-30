@@ -28,12 +28,18 @@ they even start cooking. For an off-menu question (ACT 3) the waiter says
 nothing and the chef relies on their own training.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Search + Azure OpenAI text-embedding-3-small for the embed() call,
-Azure OpenAI (or Azure AI Agent Service) for the reasoning, and Azure Blob
-Storage or Azure AI Search's built-in chunker for document ingestion. The RAG
-pipeline here maps 1:1 onto that stack — only the clients change.
+- Distributed vector DB (e.g. sharded with read replicas) for high-throughput
+  nearest-neighbor search across millions of documents.
+- Connection pooling + circuit breakers on embedding service calls to avoid
+  thundering-herd timeouts when many agents embed simultaneously.
+- Async batch ingestion via message queues (Kafka / NATS) — producers enqueue
+  chunks, consumers embed and upsert, decoupling ingestion from query.
+- Cache layer (Redis / Memcached) for hot query results — most agent turns
+  retrieve the same top-k facts repeatedly.
+- Horizontal pod autoscaling on the retrieval service; each pod holds a local
+  index shard or streams from a shared store.
 
 """
 
@@ -41,8 +47,9 @@ import os
 import sys
 import requests
 
-# ---- import from the same directory ----------------------------------------
-# We run this script from python-toy/ so relative imports are fine.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# ---- import from the project root ------------------------------------------
 from core.state import State
 from core.llm import LLM
 from core.tools import ToolRegistry

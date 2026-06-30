@@ -20,17 +20,39 @@ exactly like it would call "calculator" or "fetch_url". No special orchestration
 code needed in the main loop — the loop is already general.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Foundry's multi-agent orchestration, or Azure Durable Functions
-sub-orchestrations. In Durable Functions, an orchestrator function spawns
-"activity functions" (workers) and awaits their results. The pattern is the same:
-the orchestrator owns the plan, workers own the specialised execution, results
-flow back up. Our in-process spawn is the simplest possible version of this.
+At thousands of instances, orchestrator/worker becomes a distributed task
+orchestration problem:
 
-In Azure AI Foundry, agents are first-class resources with their own endpoints.
-The orchestrator agent calls a worker agent via its endpoint — which is exactly
-what we simulate here (minus the HTTP hop).
+  TASK QUEUES — The lead agent publishes sub-tasks to a message queue (Redis
+  Streams, Kafka, NATS). Worker agents pull from topic-based queues filtered by
+  role/skill. This decouples the lead from knowing which specific worker runs
+  the task — workers are fungible. Back-pressure from queue length prevents the
+  lead from overwhelming workers.
+
+  WORKER POOL — Workers are stateless microservices behind a load balancer, or
+  Kubernetes pods with HPA scaling on queue depth. Each worker registers its
+  allowed tools and roles in a service registry on startup. The orchestrator
+  queries the registry to find capable workers; no hardcoded role-to-endpoint
+  mapping.
+
+  CONNECTION POOLING — The orchestrator reuses a pool of gRPC connections to
+  workers instead of opening a new connection per sub-task. A sidecar or service
+  mesh (Envoy, Istio) manages the pool, retries, and circuit breaking per
+  worker endpoint.
+
+  RESULT AGGREGATION — Workers write results to a shared DB keyed by task_id.
+  The orchestrator polls or subscribes to a results topic. Fan-in is bounded:
+  the orchestrator sets a deadline; incomplete results timeout to a safe default
+  rather than blocking forever.
+
+  LEAST-PRIVILEGE — Tool permissions are enforced by a policy engine (OPA, Cedar)
+  at the worker side, not just filtered at the orchestrator. Workers verify each
+  incoming task's claimed role against the policy before executing.
+
+Our in-process spawn is the simplest possible version of this — one process,
+no network hops, no queue.
 
 """
 

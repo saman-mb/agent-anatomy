@@ -22,7 +22,7 @@ import json
 import tempfile
 
 # Make sibling modules importable when run directly (educational mono-dir).
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.main import ScriptedLLM
 
@@ -48,7 +48,7 @@ def _section(title):
 def demo_tree_search():
     _banner("DEMO 1: TREE SEARCH — BEAM SEARCH + BEST-FIRST")
 
-    from tree_search import beam_search, best_first_search, make_llm_thought_scorer
+    from orchestration.tree_search import beam_search, best_first_search, make_llm_thought_scorer
 
     task = "What is the answer to life, the universe, and everything?"
     system = "You are a careful reasoner."
@@ -120,9 +120,9 @@ def demo_tree_search():
 def demo_agent_graph():
     _banner("DEMO 2: AGENT GRAPH (EXPLICIT STATE MACHINE)")
 
-    from agent_graph import AgentGraph, GraphState
-    from state import State
-    from tools import ToolRegistry
+    from orchestration.agent_graph import AgentGraph, GraphState
+    from core.state import State
+    from core.tools import ToolRegistry
 
     # A tiny add tool so the EXECUTING node has a real tool to call.
     def _add(a, b):
@@ -184,8 +184,8 @@ def demo_agent_graph():
 def demo_hybrid_search():
     _banner("DEMO 3: HYBRID SEARCH (BM25 + DENSE + RERANK)")
 
-    from hybrid_search import HybridStore, BM25Index, Reranker, make_hybrid_rag_provider
-    from memory import VectorStore
+    from memory.hybrid_search import HybridStore, BM25Index, Reranker, make_hybrid_rag_provider
+    from memory.memory import VectorStore
 
     # Five documents: a mix of technical and non-technical text. One carries a
     # rare exact keyword ("BX-4471") that pure semantic search tends to miss.

@@ -27,13 +27,27 @@ ordering fifty courses can't eat the whole night's kitchen capacity — their ta
 hits the limit and the kitchen keeps serving everyone else.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure API Management subscriptions with usage quotas and rate-limit policies:
-each consumer gets a subscription key, a quota policy (calls/tokens per period),
-and a rate-limit policy (calls per short window). Azure OpenAI also exposes
-per-deployment TPM (tokens-per-minute) quotas you carve up between teams. The
-isolation maps to separate APIM products / resource-group scoping per team.
+Distributed tenant registry: config lives in a strongly-consistent KV store
+(CockroachDB, etcd, or similar) so every node reads the same budget/limits.
+Per-tenant usage tracking shifts from SQLite to a time-series store (TimescaleDB,
+ClickHouse, or a Redis cluster with TTL keys) to handle write volume from
+thousands of concurrent pods.
+
+Rate-limiting: the in-memory sliding window becomes a distributed counter in
+Redis (INCR + EXPIRE, or a token-bucket script). Every pod hits the same Redis
+cluster so the limit is globally accurate. For sub-second precision, a local
+in-memory window batches writes to Redis on a short flush interval.
+
+Budget enforcement: a sidecar or service-mesh policy engine (OPA, Cedar, or
+Envoy ext_authz) intercepts every outbound LLM call and checks the tenant's
+remaining quota before allowing it. This keeps the hot path fast — the policy
+engine caches the quota locally and refreshes from Redis on a background cycle.
+
+Isolation: tenancy is enforced at the routing layer (service mesh virtual
+services or API gateway routing rules) so requests from different tenants
+never share a connection pool or local cache.
 
 """
 

@@ -27,14 +27,37 @@ The expeditor (gateway.py) still stands at the pass handling problems; the route
 just makes sure the right cook got the ticket in the first place.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure API Management can route by header/payload to different Azure OpenAI
-deployments, and the GenAI Gateway pattern routes "simple vs complex" to GPT-4o-
-mini vs GPT-4o. Microsoft's "model router" (a managed deployment that classifies
-and dispatches to a model family by difficulty) is the productised version of
-exactly this class. The classifier here is a heuristic; the managed product uses
-a trained router model.
+At thousands of instances, the complexity-aware router becomes a distributed
+classification and dispatch system:
+
+  ROUTER SERVICE — The classifier runs as a standalone microservice, not
+  in-process. Agents send their request to the router; the router returns
+  which model endpoint to call. This centralises routing logic — update the
+  policy once, all agents follow it immediately.
+
+  TRAINED CLASSIFIER — The keyword heuristic is replaced by a small, fast ML
+  model (distilled BERT, logistic regression on embeddings) deployed as its
+  own service. It scores complexity in <10ms. The model is retrained on
+  labelled request/response pairs from production traffic.
+
+  LOAD BALANCING — Each model tier (fast, powerful) sits behind a load
+  balancer with per-endpoint health checks. If a powerful-model pod is slow,
+  traffic shifts to healthy pods. Auto-scaling triggers on queue depth or
+  latency, not just CPU.
+
+  POLICY ENGINE — Routing rules live in a policy engine (OPA, Cedar). Rules
+  are per-tenant: "tenant A always uses model X", "tenant B's free tier gets
+  the fast model only". Changes propagate in seconds without redeployment.
+
+  COST ATTRIBUTION — Every routed request is tagged with tenant_id, model,
+  and token count. A streaming pipeline (Kafka -> Flink/Spark) aggregates
+  cost per tenant in near-real-time. Alerts fire when a tenant approaches
+  their budget.
+
+The heuristic here is the teaching version. At scale, the router is a
+classifier service in front of a model fleet.
 
 """
 

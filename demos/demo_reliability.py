@@ -19,10 +19,10 @@ import os
 # ---------------------------------------------------------------------------
 # Path setup: let us import from the same directory regardless of cwd.
 # ---------------------------------------------------------------------------
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from orchestration.gateway import ResilientLLM
-from safety.hitl import make_approval_hook, auto_approve, deny_all, make_allowlist_a
+from safety.hitl import make_approval_hook, auto_approve, deny_all, make_allowlist_approver
 from memory.context_window import make_compaction_hook
 
 from core.agent import Agent

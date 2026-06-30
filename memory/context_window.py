@@ -28,15 +28,34 @@ wading through eight pages of notes." The chef gets the essential context
 (recent plates) plus a one-line recap of everything before that.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Agent Service "conversation management" — the managed service handles
-context window limits by truncating or summarising message threads automatically.
-If you're building your own loop (as we do here), you implement this yourself.
+With thousands of concurrent agents, context compaction becomes a shared
+service concern. Each agent's compaction summariser call routes through a
+connection-pooled inference gateway — a centralised proxy that load-balances
+across multiple summariser model replicas. The gateway tracks per-model
+latency and error rates, circuit-breaking slow instances and falling back
+to faster/smaller models under load.
 
-OpenAI's Assistants API similarly manages message history server-side, with
-configurable truncation strategies. Azure AI Foundry's prompt flow has a
-"history summarisation" step you can wire into a flow.
+Message histories live in a distributed message queue (Kafka, NATS, or
+Pulsar). A compaction worker group subscribes to agent message streams;
+each worker picks up a stream exceeding the threshold, calls the
+summariser, and replaces the old messages with the compacted note in the
+event log. Workers are stateless, so horizontal scaling is trivial — add
+more workers to handle more compaction volume.
+
+The compacted notes themselves are cached in a distributed cache (Redis /
+Memcached) keyed by agent ID, so other services (audit, replay, analytics)
+can read the summary without re-summarising. For cross-session persistence,
+compacted histories are written to a columnar store (Cassandra, ScyllaDB)
+optimised for append-heavy, range-scan workloads — a natural fit for
+time-ordered message logs.
+
+At this scale, summariser model choice matters: cheap, fast models
+(Llama-3.2-3B, Qwen-2.5-7B) handle most compactions; expensive models
+(GPT-4 class) are reserved for high-stakes or long-compaction contexts.
+A policy engine tags agent conversations by risk/value and routes
+compaction to the appropriate model tier.
 
 """
 

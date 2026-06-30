@@ -48,14 +48,38 @@ returns the same (user_input, messages) -> str | None context_provider that
 make_rag_provider() does, so Agent(context_providers=[...]) doesn't change.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Search has hybrid search BUILT IN: one query runs a vector search and a
-BM25 keyword search in parallel, then fuses the result lists with Reciprocal Rank
-Fusion (RRF) — a rank-based merge that needs no score normalisation. Azure also
-exposes a "semantic ranker" (an L2 reranking model) you flip on with
-queryType=semantic; it is the managed equivalent of the Reranker class here.
-The alpha knob is replaced by RRF's k constant plus optional field weights.
+At 1000s of agents, the hybrid search index splits into a sharded
+architecture: the document corpus is partitioned across N shards (Elasticsearch
+or OpenSearch clusters), each shard handling a slice of the vector space.
+Queries fan out to all shards in parallel; results are merged via Reciprocal
+Rank Fusion (RRF) at a coordinator layer. RRF needs no score normalisation
+across shards — it ranks by position, so heterogeneous shard sizes are fine.
+
+The dense vector store runs on a dedicated vector database (Weaviate,
+Qdrant, Milvus, or pgvector with HNSW indexes) that supports IVF/PQ
+quantisation — compressing high-dimensional vectors to sub-byte codes
+reduces memory footprint by 8-16x with minimal recall loss. The sparse
+BM25 index runs on Elasticsearch/OpenSearch with custom analyzers.
+
+Both indexes sit behind a search gateway that handles auth, rate limiting,
+and query routing. A/B testing of alpha values happens at this layer:
+route 10% of queries through alpha=0.7, the rest through alpha=0.5, measure
+retrieval quality, then promote the winner.
+
+The reranker is a separate microservice (not inlined into the search call)
+deployed on GPU nodes. It exposes a gRPC endpoint that takes the top-K
+candidates and returns reranked results. The search gateway calls it
+asynchronously — for low-latency paths, skip the reranker; for high-value
+queries, wait for it. A sidecar in the service mesh (Envoy / Linkerd)
+handles retry, timeout, and circuit-breaking for the reranker call.
+
+Embedding generation is decoupled too: an embedding worker pool (stateless,
+horizontally scalable) subscribes to a message queue of new documents,
+generates vectors in batches, and writes them to the vector store. This
+decouples ingestion latency from query latency and lets you scale embedding
+throughput independently.
 
 """
 
@@ -278,7 +302,7 @@ class HybridStore:
     rather than zeroing out the whole result. A query should never return empty
     just because one of the two retrievers had nothing to say.
 
-    PROD EQUIVALENT: Azure AI Search hybrid (RRF fusion), OpenSearch
+    PROD EQUIVALENT: Managed hybrid search (RRF fusion), OpenSearch
     vector + BM25, or Vertex hybrid embeddings. The owning class would also hold a
     tenant id so the two indexes only ever see one customer's corpus.
     """

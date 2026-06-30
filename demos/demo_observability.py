@@ -29,7 +29,7 @@ import sys
 
 # Make sure we can import from the same directory regardless of where the
 # script is invoked from.
-_HERE = os.path.dirname(os.path.abspath(__file__))
+_HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
@@ -146,7 +146,7 @@ def demo_spans(state):
         "  (In prod this is propagated in the W3C 'traceparent' header across\n"
         "   every service the agent touches — LLM gateway, tool pods, safety\n"
         "   classifier, state DB — so a SRE can reconstruct the full causal\n"
-        "   chain of a single request in Jaeger / Cloud Trace / Azure Monitor.)"
+        "   chain of a single request in Jaeger / Prometheus / any OTLP backend.)"
     )
     print()
     return tracer

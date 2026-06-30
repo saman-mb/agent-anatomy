@@ -39,23 +39,38 @@ an identical dish instantly (cache). The head chef (agent.py) never sees any of
 this — they just hand plates to the expo.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure API Management (APIM) GenAI Gateway — the managed product that does
-exactly this for Azure OpenAI deployments:
-  - Retry policies (XML policy, exponential backoff on 429/503)
-  - Fallback to secondary Azure OpenAI deployments across regions
-  - Token quota tracking via APIM subscriptions and usage metrics
-  - Semantic caching via a Redis backend (matches by embedding similarity)
+At thousands of instances, the reliability gateway moves out of process into
+shared infrastructure:
 
-GCP has Apigee with similar policies; LiteLLM (open-source) is the Python
-equivalent that handles retry/fallback across providers with the same OpenAI
-interface. ResilientLLM here is a minimal, transparent, educational version of
-LiteLLM's router.
+  API GATEWAY — A sidecar or reverse proxy (Envoy, nginx, HAProxy) sits in front
+  of every model endpoint. Retry policies, circuit breakers, and rate limits are
+  configured declaratively (YAML, not code) and shared across all agent pods.
+  No per-agent retry logic — one place to tune, one place to observe.
 
-Key difference: APIM/Apigee sit on the network path (sidecar or gateway
-Service); ResilientLLM is in-process. At real scale you want the network-layer
-gateway so it's shared across all agent pods, not duplicated in each one.
+  FALLBACK CHAIN — Fallback targets are registered in a service registry with
+  health checks. The gateway promotes the next healthy endpoint automatically.
+  If all endpoints in a region are down, cross-region failover kicks in. Health
+  checks are continuous (gRPC health protocol), not polling on failure.
+
+  BUDGET ENFORCEMENT — Token budgets live in a distributed counter (Redis
+  INCRBY with TTL). Each agent call decrements the budget atomically. When the
+  counter hits zero, the gateway short-circuits with a budget-exceeded response
+  — no agent can overspend, even if 10,000 hit the gateway simultaneously.
+
+  CACHING — Semantic cache backed by Redis + a vector index (FAISS, Pinecone).
+  Embedding similarity lookup happens at the gateway layer; identical or near-
+  identical prompts return cached results without reaching the model. Cache
+  invalidation is TTL-based or triggered by model version changes.
+
+  OBSERVABILITY — Every request is tagged with agent_id, trace_id, and model
+  name. A Prometheus/Grafana stack exposes latency, error rate, token usage,
+  and cache hit ratio per agent and per model. Alerting fires on budget
+  exhaustion or elevated error rates.
+
+ResilientLLM here is the in-process educational version. At real scale the
+gateway is a shared service, not duplicated in each agent process.
 
 """
 

@@ -50,19 +50,24 @@ the prep list keeps them on track. Reflection is the head chef tasting the plate
 before it leaves the pass and sending it back if it's wrong.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Agent Service (the managed loop, threads, tool routing, and state) vs.
-building it yourself like this. Managed = less control but batteries included
-(threads, runs, tool invocation, retries). Hand-rolled = you own the loop, which
-is what you want when the loop logic IS your product — which it is at production.
+This toy runs ONE agent loop in-process. At scale:
 
-The hook seams correspond to Azure APIM policies (inbound/outbound) and Azure AI
-Content Safety checks — both of which are injected around the model call, not
-baked into the model itself.
-
-Azure's Semantic Kernel "Planner" is the managed equivalent of enable_planning:
-it generates a plan as a first-class object before the agent executes.
+  - The loop is a stateless compute unit: it reads state from DB, executes one
+    step, writes back, and yields. An orchestrator (k8s Job, Temporal workflow,
+    or a custom scheduler) picks up the next step. This is how you get 1000s
+    of concurrent agent loops without 1000s of long-lived processes.
+  - Hooks become sidecar services: before_llm / after_tool callbacks are HTTP
+    calls to a policy engine (OPA/Cedar), not in-process functions. The agent
+    pod doesn't decide "allow this tool" — a centralised policy service does.
+  - Planning and reflection are separate model calls, not in the same loop.
+    At scale you route planning to a powerful (expensive) model and the main
+    loop to a fast (cheap) one. The plan is stored in state, not passed in
+    the context window.
+  - Multi-agent delegation (subagents.py) becomes real: the lead agent spawns
+    child sessions, each on a different pod, and merges results via state.
+    The parent doesn't hold child state in memory — it reads from DB.
 
 """
 

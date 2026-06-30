@@ -21,7 +21,7 @@ import tempfile
 # We need the python-toy directory on the path so imports resolve regardless
 # of which directory the user runs from.
 import sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.agent import Agent
 from core.state import State

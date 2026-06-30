@@ -27,15 +27,26 @@ inspector's verdict is BINDING, not advisory. Multiple inspectors arrive in
 order; the first one who raises a red flag wins on deny decisions.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure API Management (APIM) policies — an XML pipeline of <inbound>, <backend>,
-<outbound>, <on-error> hooks wired around every API call. Each policy element
-can abort the request, rewrite the payload, or add headers. We are building the
-same idea at the agent-loop level rather than the HTTP level.
+At scale, hooks become a distributed policy pipeline. The HookRegistry runs
+in-process per agent instance, but policy evaluation often centralises:
 
-Also: Azure AI Content Safety is what the before_llm / before_final hooks wrap
-in production — the hook is the integration point; the implementation plugs in.
+  - Shared policy store (distributed DB like etcd/Consul) holds rule sets.
+    Agent instances watch for changes and hot-reload without restart.
+  - Each hook evaluates locally first (fast path). On deny, it reports to a
+    central audit log (message queue / streaming pipeline) for compliance.
+  - before_llm / before_final often delegate to a sidecar or service-mesh
+    filter — the agent pod calls a local endpoint that enforces content
+    safety, rate limits, and PII redaction before reaching the model.
+  - Hook ordering is critical: register deny hooks before modify hooks.
+    At scale this is config-driven, not code-driven — a YAML/protobuf
+    spec defines the pipeline per agent class or tenant.
+  - Telemetry: each hook emits a span/metric. Aggregated across instances
+    they feed a policy dashboard (deny rates, latency per hook, etc.).
+
+The hook is still the integration point; at scale the implementation plugs
+into shared infra rather than embedding logic in each agent process.
 
 """
 

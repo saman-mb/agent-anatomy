@@ -30,14 +30,23 @@ cook fetches one item. If it's clean, the fridge reopens for normal service
 thirty-minute timer restarts.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure API Management has built-in circuit breaker support on backend definitions
-(failure thresholds over a time window that trip the backend). Polly — the .NET
-resilience library Azure SDKs ship with — provides the CircuitBreaker policy
-exactly as modelled here (closed/open/half-open). Azure App Configuration +
-Service Bus dead-lettering round out the load-shedding story. The breaker is the
-state machine; retries (gateway.py) are the stateless complement.
+At 1000s of agents sharing dependencies (model endpoints, tool services), each
+instance maintaining its own breaker state is wasteful — they trip independently,
+causing inconsistent load-shedding across the fleet. Pattern: centralise breaker
+state in a distributed store (Redis, etcd, Consul) so all instances see the same
+trip/recover events. A sidecar proxy or service-mesh health-check handles this
+natively. Key challenges:
+  • Failure counting across instances → rolling error-rate windows in the
+    distributed store, not local consecutive counts.
+  • Thundering herd on recovery → staggered HALF_OPEN probes with jitter.
+  • Breaker-state fan-out → pub/sub (Redis Streams, NATS) to push trip events
+    to all instances instantly instead of polling.
+  • Per-dependency breakers at fleet scale → dynamic registration: new
+    dependencies auto-register breakers; stale ones TTL away.
+Retries (gateway.py) complement the breaker: breakers shed load on bad deps,
+retries redirect to healthy alternatives.
 
 """
 

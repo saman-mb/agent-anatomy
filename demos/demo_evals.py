@@ -18,13 +18,18 @@ best-of-N diversity and LLM judge scoring. If not, it falls back to
 deterministic scripted stubs that always produce a clean demo output.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-This script is the local analogue of an Azure ML Pipeline evaluation step:
-  - Each section is a "pipeline step" (a component in Azure ML terms).
-  - The baseline JSON is an artifact registered in the Azure ML artifact store.
-  - The regression gate result is the pipeline's pass/fail condition that
-    determines whether the model is promoted to staging.
+- Eval cases run as a distributed job (Ray / Dask) — each case spins up an
+  isolated agent pod, scores in parallel, results fan-in to an aggregator.
+- Baseline artifacts stored in object storage (S3-compatible) with versioned
+  manifests; regression gate reads/writes via a manifest API, not local JSON.
+- Pipeline orchestration (Airflow / Prefect) chains: lint → unit evals →
+  integration evals → regression gate → promote. Gate failure halts downstream.
+- LLM-judge scoring uses a dedicated model pool with connection pooling and
+  retry budgets — judge latency doesn't block the main eval fan-out.
+- Results stream to a metrics backend (ClickHouse / BigQuery) for trend
+  analysis; dashboards surface regressions across model versions over time.
 
 """
 
@@ -35,7 +40,7 @@ import sys
 # ---------------------------------------------------------------------------
 # Add python-toy to sys.path so imports resolve regardless of cwd.
 # ---------------------------------------------------------------------------
-_HERE = os.path.dirname(os.path.abspath(__file__))
+_HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 

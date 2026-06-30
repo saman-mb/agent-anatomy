@@ -31,18 +31,26 @@ the correct procedure (trajectory), and does the dish TASTE acceptable (LLM
 judge). Failing any tier blocks that dish going out.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Evaluation (preview, in Azure AI Studio). It wraps the same pattern:
-you upload a dataset of (input, expected_output) pairs, select a judge model,
-and get back aggregate metrics (groundedness, relevance, coherence, fluency).
-The regression gate maps to an Azure DevOps pipeline gate with a quality threshold
-— the pipeline fails if the eval score drops below the baseline, blocking a merge.
+Eval dataset and results live in an object store (S3-compatible) with a metadata
+index in a relational DB. Test cases are partitioned by tag/fixture so parallel
+workers (Kubernetes Jobs or a Spark/Flink pipeline) each own a disjoint shard —
+no two workers score the same case.
 
-For trajectory eval specifically: Azure does not have first-class trajectory
-scoring yet (2025). You build it yourself against the run log, exactly as here.
-Open-source alternatives: Inspect AI (UK AISI), Ragas (retrieval-focused), HELM
-(Stanford holistic).
+Trajectory data at scale comes from distributed tracing backends (Jaeger, Tempo,
+OpenTelemetry Collector). Eval jobs query trace spans by session_id and tool
+name, not by reading a local SQLite file. The trajectory_check function becomes
+a MapReduce-style step: map over spans per session, reduce to tool-call sets.
+
+LLM-as-judge runs through a model gateway with rate limiting and retry logic.
+Results are written to a time-series store (ClickHouse, BigQuery-style analytics)
+so dashboards can query score trends per prompt version over days/weeks.
+
+Regression gates: a CI service compares the latest eval run's aggregate scores
+against a baseline stored in the metadata DB. Thresholds are configurable per
+eval suite and enforced by a pipeline webhook — same pattern, just distributed
+across a build system instead of a single-process check.
 
 """
 
@@ -319,7 +327,7 @@ def run_eval_suite(agent_factory, cases: list, judge_llm=None,
     PROD note: fan this out across worker pods so 1000 cases run in parallel.
     Use a distributed queue (Pub/Sub, SQS) and aggregate results in a reducer.
     """
-    import state as state_module  # local import to avoid circular dep confusion
+    import core.state as state_module  # local import to avoid circular dep confusion
 
     results = []
 
@@ -457,7 +465,7 @@ def regression_gate(report: dict, baseline_path: str) -> dict:
     gets a violation notice (regressed=True). A clean run raises the baseline
     score on record.
 
-    PROD: the baseline is stored in an artifact registry (GCS bucket / Azure
+    PROD: the baseline is stored in an artifact registry (S3/GCS bucket /
     Blob), versioned with the git SHA that produced it. The CI pipeline fetches
     the baseline for the target branch (main/master), compares, and gates the
     merge. "Accepting a regression" requires an explicit override with a

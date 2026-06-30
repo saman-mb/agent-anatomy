@@ -14,11 +14,22 @@ and the finished plate goes out to the customer. main.py owns no cooking logic;
 it just assembles the kitchen and calls "service".
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-This is your deployment/composition layer: Bicep/Terraform + the app entrypoint
-that injects dependencies (which model endpoint, which DB, which tool gateway).
-In prod the wiring is config-driven and per-environment, not hardcoded here.
+This is your deployment/composition layer: IaC templates (Terraform/Pulumi) +
+the app entrypoint that injects dependencies (which model endpoint, which DB,
+which tool gateway). At scale:
+
+  - Config-driven wiring: model URL, DB connection, tool registry endpoint —
+    all injected via environment variables or a config service, not hardcoded.
+  - Per-environment composition: dev/staging/prod have different tool registries,
+    different model endpoints, different safety thresholds. The same agent code
+    runs everywhere; only the config changes.
+  - Health checks: the agent pod exposes /healthz and /readyz for k8s probes.
+    Readiness = DB connected + model reachable + tool registry loaded.
+  - Graceful shutdown: on SIGTERM, finish the current step, checkpoint, then
+    exit. The orchestrator reschedules the pod and the next one picks up from
+    the checkpoint.
 
 """
 

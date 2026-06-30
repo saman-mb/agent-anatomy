@@ -47,15 +47,37 @@ search is the chef who, instead of working one course at a time, always returns
 to whichever half-finished plate looks most promising on the whole pass.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Inference returns n > 1 candidates per call, which gives you the
-"expand into beam_width candidates" step in one round-trip per node. There is no
-managed beam-search-over-reasoning primitive (2025) — you orchestrate the search
-yourself (Durable Functions or a Semantic Kernel process), calling the chat
-endpoint to expand each node and an Azure AI Evaluation pipeline (or a deployed
-reward model) to score each partial step. The search algorithm is yours; Azure
-provides the generate and score primitives.
+At thousands of instances, test-time search becomes a distributed tree
+exploration problem:
+
+  PARALLEL EXPANSION — Each beam node is expanded by a different worker via a
+  task queue. The orchestrator publishes "expand this node" tasks; workers
+  call the LLM, parse the result, and write child nodes to a shared store.
+  Beam_width expansions of the same node happen concurrently across workers.
+
+  DISTRIBUTED SCORING — The scorer is a separate service (not a local function).
+  Workers send partial thoughts to the scorer endpoint; it returns a score.
+  This lets you swap scoring models (PRM, reward model, heuristic) without
+  changing the search logic. The scorer can batch requests for efficiency.
+
+  SHARED FRONTIER — The search frontier (the beam) lives in a distributed
+  data structure (Redis sorted set, or a table with a score index). Multiple
+  search instances can share one frontier for the same task, or each works
+  on its own. The orchestrator pops the top-k by score for the next level.
+
+  RESULT COLLECTION — Completed chains (reaching a terminal node) are written
+  to a results table. The orchestrator collects results until the budget or
+  time limit expires, then picks the highest-scoring complete chain. Partial
+  results from failed branches are discarded automatically via TTL.
+
+  BUDGET CONTROL — A global token counter (Redis INCRBY) tracks total spend
+  across all expansions. When the budget is hit, remaining expansions are
+  cancelled (context cancelled). No branch can monopolise the budget.
+
+The search algorithm is yours; at scale the generate and score primitives
+are distributed services.
 
 """
 

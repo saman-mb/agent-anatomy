@@ -30,20 +30,35 @@ fish"). A2A is the phone to the restaurant next door ("send over your pastry
 chef for the wedding"). Different protocol, different trust boundary.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Foundry's multi-agent framework is the managed version of this. Each
-agent has an "endpoint" (an Azure AI Project endpoint + thread API); agents
-coordinate by calling each other's endpoints with standardised message formats.
+At thousands of instances, A2A becomes a distributed microservices problem:
 
-The real A2A specification (Google + partners, 2025) defines:
-  - /.well-known/agent.json: the AgentCard served by every agent HTTP server.
-  - POST /tasks: send a TaskRequest, receive a TaskResponse (or stream of events).
-  - Agent discovery can be centralised (an agent registry) or decentralised
-    (known card URLs, similar to OAuth /.well-known).
+  DISCOVERY — A central agent registry (backed by a distributed KV store like
+  etcd or Consul) replaces hardcoded endpoints. Agents register their AgentCard
+  on startup and heartbeat to stay visible. Service mesh sidecars handle the
+  routing; agents never know each other's real addresses.
 
-Our in-process version simulates the message exchange without the HTTP hop, so
-you can study the protocol structure without needing a running server.
+  TRANSPORT — HTTP/2 or gRPC between agents, with connection pooling and circuit
+  breakers per peer. A message queue (Kafka, NATS) decouples request/response
+  for high fan-out: Agent A posts a TaskRequest to a topic; Agent B consumes it
+  when ready; the result goes back on a reply topic. This avoids N×N connection
+  meshes.
+
+  STATE — Task state lives in a distributed DB (CockroachDB, DynamoDB). Each
+  task gets a row; the requesting agent polls or subscribes to changes. Idempotency
+  keys prevent duplicate processing if a message is redelivered.
+
+  RATE LIMITING — A sidecar or API gateway enforces per-agent quotas (token
+  budgets, requests/sec) using a token bucket in Redis. Without this, one
+  chatty agent can starve the whole mesh.
+
+  TRACING — Every TaskRequest carries a trace ID (OpenTelemetry). A centralised
+  collector stitches the request graph across agents, so you can answer "why
+  did this delegation chain take 12 seconds?" without grepping logs.
+
+Our in-process version simulates the message exchange without any of this
+infrastructure, so you can study the protocol structure first.
 
 """
 

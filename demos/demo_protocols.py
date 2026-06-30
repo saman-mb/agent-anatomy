@@ -24,12 +24,18 @@ runs through both the specials board system (skills) and the new supplier depot
 connection (MCP) to make sure everything works before real customers arrive.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-An Azure DevOps pipeline integration test that fires up the agent runtime with
-a mock model (ScriptedLLM), calls a skills provider pointing at Azure Blob
-Storage, and calls an MCP tool server deployed as an Azure Function — all in a
-single pipeline run, producing observable structured output for the test gate.
+- Skills manifests served from a distributed store (etcd / Consul) with TTL
+  caching — agents fetch manifests via a sidecar, not a filesystem scan.
+- MCP tool servers deployed as stateless microservices behind a load balancer;
+  service discovery (DNS / Consul) resolves endpoints dynamically.
+- Connection pooling + keep-alive on MCP transport (HTTP+SSE) prevents
+  per-request TCP overhead when an agent calls many tools in a single turn.
+- Circuit breakers on each MCP server instance; if one goes unhealthy, the
+  client retries on another — no single point of failure.
+- Skill bodies cached in a shared CDN or Redis layer; the on-demand load_skill
+  call hits the cache first, falling back to the origin store.
 
 """
 
@@ -39,7 +45,7 @@ import os
 
 # Add the python-toy directory to the path so we can import our modules.
 # (Needed when running from a different working directory.)
-_HERE = os.path.dirname(os.path.abspath(__file__))
+_HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 

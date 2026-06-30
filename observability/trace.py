@@ -21,28 +21,29 @@ the bottleneck and what the evening cost in ingredients. The board is NOT part o
 any station — it just watches.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure Monitor + Application Insights. You'd instrument with the OpenTelemetry
-Python SDK (opentelemetry-sdk) and export spans to an OTLP endpoint that Azure
-Monitor consumes. In that world:
-  - trace_id and span_id are 128-bit/64-bit hex strings (W3C TraceContext).
-  - Parent-child is expressed via the parent_id field on each span.
-  - The GenAI semantic conventions (below) are the standard attribute names, so
-    every LLM-aware backend (Langfuse, Arize, Azure AI Inference) understands them
-    without custom parsing.
-  - Cost accounting moves to the gateway: Azure OpenAI returns
-    usage.prompt_tokens / completion_tokens in the response; the gateway sums
-    them per-tenant and emits a meter to Azure Cost Management.
+At scale, tracing becomes a distributed observability pipeline:
 
-Managed equivalents for the observability backend:
-  - Langfuse (open-source, self-hostable)
-  - Arize Phoenix (open-source)
-  - Azure Monitor / Application Insights (managed, OTLP ingestion)
-  - GCP Cloud Trace (managed, OTLP ingestion)
-  - Datadog APM (managed, OTLP ingestion)
-  Any of these accept standard OTLP spans — you just change the OTLP endpoint
-  URL, not the instrumentation code.
+  - Each agent instance runs an in-process OTel SDK. Spans are batched
+    and exported to a collector fleet (OTel Collector, Jaeger, or Zipkin)
+    via OTLP/gRPC — not direct to a single backend.
+  - The collector fleet handles sampling (head-based for cost control,
+    tail-based for error traces), deduplication, and fan-out to multiple
+    backends (object storage for long-term, real-time store for dashboards).
+  - trace_id / span_id follow W3C TraceContext (128-bit / 64-bit hex).
+    A service mesh (Istio, Linkerd) or sidecar propagates context across
+    inter-service calls automatically.
+  - Cost accounting: each LLM gateway emits usage.prompt_tokens and
+    usage.completion_tokens as OTel metrics. A meter aggregator sums them
+    per-tenant, per-model, per-agent-class — fed to a billing pipeline.
+  - Storage: spans land in a columnar store (ClickHouse, BigQuery, or
+    Parquet on S3) for ad-hoc queries. Hot data stays in a time-series
+    DB (Prometheus, Thanos, Cortex) for real-time dashboards.
+  - GenAI semantic conventions (gen_ai.*) keep attribute names consistent
+    across agents, models, and backends — no custom parsing needed.
+  - Backpressure: the SDK drops low-priority spans when the export queue
+    is full; error spans always survive.
 
 """
 

@@ -19,13 +19,21 @@ next chef reads the rail and finishes the dish. The rail is the source of truth,
 not anyone's memory.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure Cosmos DB. SQLite here is a single-file, single-writer store. Cosmos is a
-globally-distributed, multi-writer store with TUNABLE consistency (strong →
-bounded-staleness → session → eventual). For agent state you typically pick
-"session consistency": a given agent always reads its own latest writes, but
-you don't pay the global-coordination tax of strong consistency.
+SQLite is a single-file, single-writer store. At 1000s of agent pods all trying
+to checkpoint simultaneously, it falls over. In prod:
+
+  - Use a distributed DB (Postgres, CockroachDB, DynamoDB) with connection
+    pooling. Each agent pod talks to the DB over the network, not a local file.
+  - Consistency matters: "session consistency" lets an agent always read its
+    own latest writes without the global-coordination tax of strong consistency.
+  - Partitions/sharding: agent state is partitioned by session_id or tenant_id
+    so writes spread across the cluster, not onto one row.
+  - Connection limits: 10,000 agent pods each opening 10 DB connections = 100k
+    connections. You need a connection pooler (PgBouncer) or a DB proxy.
+  - WAL mode: even on Postgres, concurrent inserts need careful index management
+    to avoid lock contention on the turns table.
 
 """
 

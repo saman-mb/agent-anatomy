@@ -50,15 +50,38 @@ techniques (procedural). All four live in different storage tiers because they
 have different update frequencies, retention windows, and search semantics.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Search (formerly Cognitive Search) with vector field support, or Azure
-Cosmos DB for MongoDB with vector indexes. You'd use text-embedding-3-small (via
-Azure OpenAI) to produce the vectors, store them in a search index, and query
-with a hybrid search (vector + BM25 keyword) for best coverage. The equivalent
-of make_rag_provider is an Azure AI Search "retriever" plugged into Semantic
-Kernel or Azure AI Agent Service. The score floor becomes a minimum
-@search.score threshold in the query.
+At 1000s of concurrent agents, the in-memory vector store becomes a
+distributed vector database: Weaviate, Qdrant, Milvus, or pgvector with
+HNSW/IVF-PQ indexes. Vectors are sharded across nodes; queries fan out
+in parallel and results are merged at a coordinator. The cosine similarity
+threshold (score floor) maps to a native distance filter in the DB query.
+
+Embedding generation is a dedicated worker pool behind a message queue
+(Kafka / NATS). Each worker subscribes to a "new fact" topic, batches
+texts, calls the embedding model (a pooled inference endpoint, not a
+single process), and writes vectors + metadata to the DB. This decouples
+ingestion from retrieval — agents never block on embedding compute.
+
+The make_rag_provider function wraps a connection pool: each agent turn
+checks out a DB connection, runs the vector query, and returns it. At
+1000s of agents you need connection pooling with circuit breakers (Hystrix
+pattern) — a failing DB node must not stall every agent's context assembly.
+A sidecar in the service mesh (Envoy / Linkerd) handles retries, timeouts,
+and load balancing across DB replicas.
+
+Per-agent scoping is enforced by a metadata filter: every vector carries
+an agent_id or tenant_id field, and the DB query includes a WHERE clause
+that restricts results to the owning agent's partition. This replaces the
+in-memory per-store isolation with a logical partition inside a shared
+physical index.
+
+For multi-tenant deployments, a policy engine (Open Policy Agent, Cedar)
+injects tenant_id filters at query time — agents never see each other's
+vectors. Audit logs track every retrieve/write for compliance. The
+relevance floor becomes a configurable per-tenant threshold, not a
+global constant.
 
 """
 
@@ -117,7 +140,7 @@ def embed(text: str) -> list:
          captures some surface-form overlap (shared words boost similarity).
          That is enough for the demo to work offline and for teaching purposes.
 
-    PROD NOTE: never ship the fallback. Use text-embedding-3-small (Azure
+    PROD NOTE: never ship the fallback. Use text-embedding-3-small (or any managed
     OpenAI), nomic-embed-text (self-hosted), or a domain-tuned model and
     accept only real dense vectors. The fallback vector is a toy stand-in.
 

@@ -16,13 +16,24 @@ contaminate everything. You handle them in a sealed station with its own board,
 gloves, and a bin — and you bleach it after every use (--rm).
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure Container Instances (ACI) or Container Apps for ephemeral, sandboxed
-execution; for stronger isolation, Azure's confidential computing / microVM
-backed pools. In prod you don't `docker run` per call — you keep a WARM POOL of
-pre-isolated executors and hand code to one, because cold-starting isolation per
-request is too slow.
+You don't `docker run` per call — cold-starting isolation per request is too
+slow (200-500ms just for container create). At 1000s of concurrent code
+executions:
+
+  - WARM POOL: pre-isolated executor containers running, ready to accept code
+    via stdin. A pool manager hands code to an idle executor and reclaims it
+    after. Think: a pool of 50 executors serving 1000 agents via queuing.
+  - STRONGER ISOLATION: Docker's shared kernel isn't enough for untrusted code
+    from users. gVisor (runsc) or Firecracker microVMs give per-execution
+    kernel isolation. Each executor gets its own syscall filter.
+  - RESOURCE QUOTAS: at scale you need per-tenant CPU/memory/time budgets so
+    one tenant's fork bomb doesn't exhaust the executor pool for everyone.
+  - RESULT STREAMING: for long-running code, stream stdout/stderr back via a
+    channel (gRPC stream or SSE) instead of waiting for the container to exit.
+  - IMAGE CACHING: pre-pull the base image to every node; never pull on the
+    first execution.
 
 """
 

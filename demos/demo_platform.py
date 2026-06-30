@@ -23,7 +23,7 @@ import json
 import tempfile
 
 # Make sibling modules importable when run directly (educational mono-dir).
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.main import ScriptedLLM
 
@@ -49,8 +49,8 @@ def _section(title):
 def demo_parallel_tools():
     _banner("DEMO 1: PARALLEL TOOL CALLS (FAN-OUT/FAN-IN)")
 
-    from parallel_tools import parallel_invoke, make_parallel_tool_result_message
-    from tools import ToolRegistry
+    from orchestration.parallel_tools import parallel_invoke, make_parallel_tool_result_message
+    from core.tools import ToolRegistry
 
     # Each tool sleeps 0.2s to simulate network/IO latency — exactly the case
     # where fan-out wins. Three independent tools the model wants AT ONCE.
@@ -120,7 +120,7 @@ def demo_parallel_tools():
 def demo_circuit_breaker():
     _banner("DEMO 2: CIRCUIT BREAKER (CLOSED -> OPEN -> HALF_OPEN)")
 
-    from circuit_breaker import CircuitBreaker, CircuitOpenError
+    from safety.circuit_breaker import CircuitBreaker, CircuitOpenError
 
     # Trip after 2 consecutive failures; stay OPEN for 2s before probing.
     breaker = CircuitBreaker(failure_threshold=2, recovery_timeout=2,
@@ -187,7 +187,7 @@ def demo_circuit_breaker():
 def demo_model_router():
     _banner("DEMO 3: MODEL ROUTER (COMPLEXITY-AWARE ROUTING)")
 
-    from router import ModelRouter
+    from orchestration.router import ModelRouter
 
     # Two stand-in models. Each tags its answer so we can SEE which tier replied.
     # The router classifies, then dispatches to one of these. ScriptedLLM loops
@@ -239,7 +239,7 @@ def demo_model_router():
 def demo_prompt_registry():
     _banner("DEMO 4: PROMPT REGISTRY (VERSIONED PROMPTS + A/B)")
 
-    from prompt_registry import PromptRegistry
+    from ops.prompt_registry import PromptRegistry
 
     # PromptRegistry persists to a real file path, so use a throwaway temp DB and
     # clean it up at the end. (:memory: would work for the registry alone, but we
@@ -317,7 +317,7 @@ def demo_prompt_registry():
 def demo_tenant():
     _banner("DEMO 5: TENANT ISOLATION (BUDGETS + RATE LIMITS)")
 
-    from tenant import TenantRegistry
+    from ops.tenant import TenantRegistry
 
     db_path = tempfile.mktemp(suffix=".db")
     try:
@@ -383,8 +383,8 @@ def demo_tenant():
 def demo_model_guardrail():
     _banner("DEMO 6: MODEL-BASED GUARDRAIL (LLM CLASSIFIER)")
 
-    from model_guardrail import ModelGuardrail, make_model_guardrail_hook
-    from hooks import HookRegistry
+    from safety.model_guardrail import ModelGuardrail, make_model_guardrail_hook
+    from observability.hooks import HookRegistry
 
     # The classifier returns per-category scores as a JSON string in `answer`.
     # ScriptedLLM pops decisions in order; ModelGuardrail calls decide() once per

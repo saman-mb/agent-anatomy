@@ -23,16 +23,27 @@ the customer that violates food safety (output filter). The rules are written
 down so everyone follows the same policy regardless of who's on shift.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-  INPUT  -> Azure AI Content Safety (Prompt Shield / Groundedness) + Microsoft
-            Prompt Injection Detection. These use classifiers and embedding
-            similarity, not regexes. Our pattern check is the TOY version.
-  TOOL   -> Azure API Management policy (IP filtering, schema enforcement) +
-            Azure Firewall / Network Policy for SSRF prevention. Also: the
-            network-none Docker flag in sandbox.py is a complementary layer.
-  OUTPUT -> Azure AI Content Safety (the completion is also scored, not just the
-            prompt). PII detection via Azure Cognitive Services. Regex is toy.
+  INPUT  -> At fleet scale, regex is too slow per-call. Pattern: embed rules
+            into a service-mesh sidecar (Envoy WASM filter) or API gateway that
+            screens at the edge before requests hit the agent runtime. For
+            classifier-backed screening, deploy as a shared microservice with
+            connection pooling. Pattern-store (Redis/etcd) lets ops hot-reload
+            rules fleet-wide without redeploying agents.
+  TOOL   -> Tool-calls are the blast radius at scale. Pattern: centralised
+            tool-policy engine (OPA, Cedar) enforces allow/deny rules
+            fleet-wide; agents query it before execution. Network-level SSRF
+            prevention via egress policies in the service mesh (Istio
+            ServiceEntry, Cilium network policy) — not per-container Docker
+            flags. Rate-limit tool invocations per-tenant via a distributed
+            token bucket (Redis).
+  OUTPUT -> Output scrubbing at scale: deploy a shared PII-detection
+            microservice (NER model or pattern service) with horizontal auto-
+            scaling; agents call it in parallel with model output generation.
+            Results cached by content hash for duplicate outputs across agents.
+            Policy rules versioned in a central store, rolled out gradually
+            across the fleet.
 
 """
 
@@ -105,7 +116,7 @@ def screen_prompt_injection(system_prompt: str, messages: list) -> dict | None:
     If clean: return None (no change).
 
     Production version: replace this with a call to:
-      - Azure AI Content Safety / Prompt Shield
+      - Llama Guard / Bedrock Guardrails / Model Armor / any content classifier
       - Llama Guard (meta-llama/Llama-Guard-3-8B)
       - A fine-tuned internal classifier
     Keep this regex layer for fast pre-screening (classifiers add ~50ms latency).
@@ -272,7 +283,7 @@ def redact_secrets(answer: str) -> dict | None:
 
     Returns {"answer": redacted} if any secret was found, else None.
 
-    Production version: also run Azure AI PII detection (names, emails, phone
+    Production version: also run a managed PII detection service (names, emails, phone
     numbers, national IDs) and a trained secret classifier (detect-secrets,
     GitLeaks, Truffle Hog) before returning the answer.
     """

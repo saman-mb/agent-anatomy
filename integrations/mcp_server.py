@@ -33,14 +33,39 @@ for Claude works with any MCP-compliant agent — GPT-based, Gemini-based, or a
 toy like ours.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure API Management (APIM) + Azure Functions. APIM is the protocol layer
-(routing, auth, rate limits, versioning) and each Azure Function is a tool. The
-MCP `tools/list` method maps to APIM's API catalogue / OpenAPI spec endpoint;
-`tools/call` maps to invoking a specific APIM-fronted function. The MCP spec
-adds structured discovery and a standard envelope — APIM gives you the infra
-but not the agent-specific schema contract.
+With thousands of agents, the in-process MCP server becomes a bottleneck.
+Scaling concerns:
+
+- SERVICE MESH. Each tool server runs as a microservice behind a sidecar proxy
+  (e.g. Envoy) that handles mTLS, retries, circuit-breaking, and load balancing.
+  Agents never talk to each other directly — all traffic routes through the mesh.
+
+- REGISTRY + DISCOVERY. A central registry (etcd, Consul, or a database-backed
+  service catalog) holds live tool endpoints. Tools register on startup; agents
+  query the registry for tools/list equivalents. No hardcoded addresses.
+
+- CONNECTION POOLING. Each agent process maintains a pool of HTTP/2 connections
+  to tool servers, avoiding the cost of new TCP handshakes per call. Pools are
+  bounded per server to prevent resource exhaustion.
+
+- RATE LIMITING + QUOTAS. A policy engine (OPA, Kyverno, or a custom sidecar)
+  enforces per-agent and per-tool rate limits. Prevents a runaway agent from
+  DoS-ing a critical tool server.
+
+- MESSAGE QUEUES for fan-out. When an agent broadcasts a tools/call to many
+  tools simultaneously, a message queue (Kafka, NATS, RabbitMQ) decouples the
+  request from the response. The agent gets an async receipt; results arrive
+  via callback or polling.
+
+- DISTRIBUTED STATE. Tool availability and capability metadata lives in a
+  distributed DB (CockroachDB, DynamoDB-style). Schema migrations are
+  additive — old agents see new tools they don't know about, new agents see
+  tools that were removed. No crash on either side.
+
+The pattern: thin agent → service mesh → registry → tool microservice. Each layer
+adds resilience without the agent needing to know about it.
 
 """
 

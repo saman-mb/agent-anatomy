@@ -41,15 +41,40 @@ new chef can read the chart and pick up the ticket at whichever station it was
 left on — you don't have to restart the dish from scratch.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure Durable Functions: the orchestrator function IS a state machine, and its
-execution history is event-sourced and replayed so a crashed orchestration
-resumes at the exact step it stopped — control-flow durability, not just data
-durability. Azure AI Agent Service gives you a managed run loop but hides the
-state machine; Durable Functions exposes it, which is the right comparison for
-this module. Logic Apps is the low-code cousin: a visual graph of states and
-transitions with built-in checkpointing.
+At thousands of instances, the explicit state machine becomes a distributed
+workflow engine:
+
+  EVENT SOURCING — State transitions are append-only events in a distributed
+  log (Kafka, EventStore). A crashed agent replays events from the log to
+  reconstruct its exact position — control-flow durability without in-memory
+  state. The log is the single source of truth; the current state is a derived
+  view.
+
+  CHECKPOINTING — Each node handler writes a checkpoint (state + ctx snapshot)
+  to a distributed DB before declaring the next transition. On crash, the
+  engine loads the latest checkpoint and resumes from there — no re-execution
+  of already-completed steps.
+
+  WORKFLOW ORCHESTRATION — A workflow engine (Temporal, Cadence, Prefect)
+  manages the graph: it owns the state machine, dispatches handlers as tasks,
+  and handles retries/timeouts. Agents register their handlers; the engine
+  invokes them. This separates "what to do" (handler code) from "when to do
+  it" (graph edges and transitions).
+
+  CONCURRENCY — Multiple agent instances run the same graph in parallel on
+  different inputs. A distributed lock (Redis SETNX, etcd lease) prevents two
+  instances from processing the same task. Work-stealing schedulers balance
+  load across instances.
+
+  VISIBILITY — Every transition emits a structured log line (agent_id,
+  from_state, to_state, trace_id). A centralised store (Elasticsearch, ClickHouse)
+  makes the full execution history queryable: "show me all agents stuck in
+  EXECUTING for >30s."
+
+Our module teaches the graph pattern in-process. At scale, the graph lives in
+a workflow engine; handlers run as distributed tasks.
 
 """
 

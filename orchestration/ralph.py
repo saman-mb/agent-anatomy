@@ -29,14 +29,37 @@ through the checklist again. Done? Lock up and go home. He's not creative — he
 just keeps running the loop until someone tells him it's done.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure Logic Apps or Durable Functions "while-not-done" orchestration. In Durable
-Functions, the equivalent is the "Eternal Orchestration" pattern: the orchestrator
-function checks a condition, runs an activity if not done, and reschedules itself.
-Azure adds: durable execution (the orchestrator survives host restarts), built-in
-history/replay, and external event triggers (e.g. a human approval unblocks the
-loop). Ralph is the simplest possible teaching version of this.
+At thousands of instances, the autonomous loop becomes a distributed
+orchestration pattern:
+
+  DURABLE EXECUTION — Each iteration checkpoints to a distributed DB (Postgres,
+  DynamoDB). If the agent pod dies mid-loop, a scheduler (Temporal, Prefect)
+  resumes from the last checkpoint — no iteration is lost. The loop is a
+  first-class workflow, not a process-local while-loop.
+
+  DISTRIBUTED LOCK — A Redis or etcd lock prevents two instances from running
+  the same task concurrently. If the lock expires (pod crash), the next
+  instance picks up from the checkpoint. This gives at-least-once execution
+  with idempotent handlers.
+
+  EVENT-DRIVEN RESUME — Instead of polling on a timer, the loop subscribes to
+  a message topic. External events (human approval, upstream data arrival)
+  publish messages that wake the loop. This is more efficient than busy-waiting
+  and scales to millions of idle tasks.
+
+  DONE CHECK AS A SERVICE — The done_check is an HTTP call or gRPC to a
+  dedicated service, not a local function. This lets you update the completion
+  logic without redeploying the agent, and share it across all instances.
+
+  BUDGET TRACKING — Total token spend is tracked in a distributed counter
+  (Redis). The loop checks the counter before each iteration; if the budget
+  is exhausted, it stops. This prevents one runaway task from burning the
+  whole pool's allocation.
+
+Ralph is the simplest possible teaching version — one process, no
+persistence, no distribution.
 
 """
 

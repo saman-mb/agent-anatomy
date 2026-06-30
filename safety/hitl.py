@@ -23,24 +23,25 @@ explains why. The agent gets the denial as a tool result and decides what to do
 next — just like a chef deciding whether to suggest an alternative.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure AI Foundry "Human in the loop" pattern — there's no single managed service,
-but the canonical implementation is:
-
-  Agent suspends         → writes a "pending approval" record to Cosmos DB
-  Approval UI/Slack bot  → queries Cosmos for pending items; human clicks Approve
-  Approval triggers      → Azure Function or Event Grid event
-  Function resumes agent → updates the Cosmos record; agent reads it and continues
-
-In the Azure AI Agent Service this maps to a "run" that pauses at a "required
-action" step, waiting for tool output to be submitted externally.
-
-In LangGraph this is the `interrupt` node (LangGraph Cloud) + `resume` call:
-the graph checkpoints its state, returns control to the caller, and is resumed
-with the approval result. In HumanLayer (OSS) this is a decorator on the tool
-that makes the agent block on an HTTP callback. All of these share the same
-fundamental pattern: DURABLE PAUSE + external event + RESUME.
+With 1000s of agents pausing for human approval, the durable-pause pattern must
+scale across a distributed fleet:
+  • Durable state store → approval records in a distributed DB (Cassandra,
+    DynamoDB, CockroachDB) with TTL; agents checkpoint state and resume from
+    the last checkpoint after approval.
+  • Approval queue → message queue (Kafka, RabbitMQ) decouples agent pause from
+    human response; consumers route pending items to UIs, Slack bots, or ticket
+    systems. Ordering guarantees prevent stale approvals from resurrecting old
+    agent runs.
+  • Fan-out for approvers → route approvals by risk tier or team using a topic
+    per category; low-risk auto-approve with policy engine, high-risk human-
+    only queues.
+  • Timeout and escalation → scheduled jobs (cron, Temporal, Airflow) scan for
+    stale approvals; escalate or auto-deny after configurable windows.
+  • Connection pooling → agents resume via an async callback (webhook, WebSocket)
+    pool — don't open a new connection per resumption; reuse pooled connections
+    with keepalive.
 
 """
 

@@ -7,7 +7,8 @@ what happened. Built to understand agent-platform architecture, not to ship.
 ## Start here — the core six
 
 The platform starts with six files in `core/`. Read them in order; each docstring
-explains the layer in plain English, its cloud equivalent, and what changes at scale.
+explains the layer in plain English, how it works at scale with 1000s of agent
+instances, and what changes when you move from 1 agent to a fleet.
 
 | File | Layer | Kitchen analogy |
 |---|---|---|
@@ -75,9 +76,13 @@ Architecture diagrams (toy vs. production) are in [docs/architecture.md](docs/ar
 
 There are three modes. Start with scripted — it always works, no model needed.
 
+**Important:** all commands must be run from the project root directory
+(`/path/to/agent-anatomy/`), not from `core/`. The runtime uses `core.*`
+package imports.
+
 ### 1. Scripted demo (deterministic, offline)
 ```bash
-python3 main.py
+python3 -m core.main
 ```
 Runs a fixed scenario with a hardcoded sequence of model decisions
 (`ScriptedLLM`). Use this to watch the loop and to test orchestration without a
@@ -85,7 +90,7 @@ model in the way. It still calls the real tools and the real sandbox.
 
 ### 2. Live demo (your local model drives the loop)
 ```bash
-python3 main.py --live
+python3 -m core.main --live
 ```
 Same scenario, but the **model** decides each step. You'll see it choose
 `calculator`, then `run_code` (executed in Docker), then `fetch_url`, then write
@@ -93,9 +98,11 @@ its own summary. Requires your LLM host to be up.
 
 ### 3. Interactive mode (chat with the agent)
 ```bash
-python3 main.py -i
+python3 -m core.main -i
 ```
 Prompts you for input and runs a full agent turn per message. Ctrl-C to quit.
+**Requires a running LLM** — defaults to `http://localhost:8080/v1` via
+llama-swap. Without a live model, this mode fails immediately.
 
 ---
 

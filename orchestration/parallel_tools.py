@@ -28,14 +28,38 @@ sends them out together. The table waits for the SLOWEST dish, not the sum of
 all three.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-Azure Durable Functions "fan-out/fan-in" pattern — an orchestrator function
-spawns N activity functions in parallel and awaits them all (Task.WhenAll). Azure
-AI Agent Service parallel tool calling does the same at the model layer: a single
-model turn can emit multiple tool_calls, and the runtime dispatches them
-concurrently rather than serially. The thread pool here is the toy stand-in for
-that concurrent dispatch.
+At thousands of instances, fan-out/fan-in becomes a distributed parallel
+execution problem:
+
+  TASK QUEUES — Each tool type gets its own queue topic. The orchestrator
+  publishes tool calls to the appropriate topic; worker processes consume and
+  execute. This scales horizontally: add more workers to a topic to handle
+  load. Redis Streams, Kafka, or NATS provide the backbone.
+
+  WORK STEALING — Workers pull from a shared work queue rather than being
+  assigned tasks. A fast worker that finishes early grabs the next task
+  automatically — no central scheduler needed. This gives near-optimal load
+  balancing without knowing worker speeds upfront.
+
+  DEADLINES — The orchestrator sets an overall deadline for the fan-out. Each
+  tool call gets a per-call timeout. If a tool is slow, it times out
+  independently; the orchestrator collects whatever completed and degrades
+  gracefully for the rest. No single slow tool blocks the whole batch.
+
+  RESULT COLLECTION — Workers publish results to a fan-in topic keyed by
+  batch_id. The orchestrator subscribes and collects until all expected results
+  arrive or the deadline hits. Results are stored in a distributed KV store
+  for durability; the orchestrator reads from there, not from in-memory.
+
+  CIRCUIT BREAKERS — If a specific tool endpoint is consistently failing, the
+  worker opens a circuit (no more calls for N seconds). The orchestrator sees
+  a structured error for that slot and proceeds with the remaining tools.
+  The circuit heals automatically after the cooldown.
+
+The thread pool here is the toy stand-in. At scale, fan-out is a distributed
+task queue with deadlines and circuit breakers.
 
 """
 

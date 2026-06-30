@@ -16,13 +16,19 @@ dangerous behaviour) to prove the sprinkler system (guardrails) actually works.
 We do it in a controlled way, in a demo DB, so nothing real burns down.
 
 ================================================================================
-2. THE AZURE EQUIVALENT
+3. AT SCALE (1000s of agent instances)
 ================================================================================
-This demo pattern — scripted decisions + isolated DB — is exactly how you write
-integration/eval suites for an agent platform. In CI you'd run this as part of
-a nightly eval sweep, asserting that guardrail verdicts match expectations.
-Azure DevOps / GitHub Actions runs these; Azure AI Evaluation tracks pass rates
-over time so you can spot when a model change degrades safety coverage.
+- Centralized policy engine (OPA / Cedar) evaluates guardrail rules once;
+  agent instances call it over gRPC — no need to ship policy bundles to each pod.
+- Distributed eval runners spin up N parallel agents via a job queue (Celery /
+  Temporal), each with an isolated ephemeral DB; results aggregate into a
+  shared metrics store (Prometheus / ClickHouse).
+- Audit trail written async to a log bus (Kafka) then materialized into a
+  columnar store — survives node failures, supports retroactive queries.
+- Service mesh (Istio / Linkerd) handles mTLS and rate-limiting between agent
+  pods and guardrail endpoints without per-agent config.
+- Canary deployments: new guardrail version receives 5 % of traffic; pass/fail
+  metrics from the canary gate promotion to 100 %.
 
 """
 
@@ -33,7 +39,7 @@ import os
 # Make sure Python can find the sibling modules when run directly.
 # (In prod these would be proper packages; here we're in an educational mono-dir.)
 # ---------------------------------------------------------------------------
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.main import ScriptedLLM, build_registry
 from core.agent import Agent

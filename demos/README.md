@@ -4,8 +4,8 @@ Each demo is a self-contained, runnable walkthrough. All run **offline** with
 a deterministic scripted model — no LLM, no Docker, no network needed.
 
 ```bash
-python3 demos/demo_platform.py          # scripted (offline)
-python3 demos/demo_platform.py --live   # uses your local LLM (if running)
+python3 -m demos.demo_platform          # scripted (offline)
+python3 -m demos.demo_platform --live   # uses your local LLM (if running)
 ```
 
 ---

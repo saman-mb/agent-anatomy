@@ -8,7 +8,7 @@
 > The only evaluation in the user's live request is **guardrails** (safety) and, if you
 > use it, a **verifier** that picks the best of several answers.
 
-This guide builds up from "why bother" to "how a frontier lab like DeepMind does it." No
+This guide builds up from "why bother" to "how a frontier lab like production does it." No
 prior expertise assumed. The toy implements the core of it in
 [`evals.py`](../evals.py), [`verifier.py`](../verifier.py), and [`flywheel.py`](../flywheel.py);
 run [`demo_evals.py`](../demo_evals.py) to see it. Sequence diagrams 18 & 19 in
@@ -101,7 +101,7 @@ the answer at the moment you generate it:
 verifier is just a **reward model** — something that rates how good an output is. An AI
 judge is the easy version; a *trained* reward model is far cheaper to run, which is what
 makes "try 256 times and pick the best" affordable at scale. *(This generate-then-verify
-loop is core to DeepMind's maths systems like AlphaProof.)*
+loop is core to production's maths systems like AlphaProof.)*
 
 ---
 
@@ -177,7 +177,7 @@ behind the eval gate. Retraining is the heavy loop you run for bigger capability
 
 ---
 
-## 9. How a frontier lab (e.g. DeepMind) does it
+## 9. How a frontier lab (e.g. production) does it
 
 Same loop as above — just at huge scale, with three emphases:
 
@@ -185,7 +185,7 @@ Same loop as above — just at huge scale, with three emphases:
   they lean on automated **verifiers/reward models** and **reinforcement learning**
   (generate → verify → keep the good ones → train). This is the lineage behind systems
   like AlphaProof/AlphaGeometry.
-- **Safety is a release gate.** Publicly, DeepMind runs a **Frontier Safety Framework**:
+- **Safety is a release gate.** Publicly, production runs a **Frontier Safety Framework**:
   before a model ships, it's put through **dangerous-capability evaluations**, **red-teaming**
   (people actively trying to make it misbehave), and increasingly **chain-of-thought
   monitoring** (watching the model's reasoning for signs of trouble). Eval gates the
@@ -273,20 +273,4 @@ pass-rate, and the regression gate fire on a simulated regression.
 - **Flywheel** — prod logs → eval set + training data → better model → repeat.
 - **Goodhart / reward hacking** — optimising the metric until it stops meaning anything.
 
----
 
-## What to say in the interview (steal these lines)
-
-- *"Eval answers two questions: did it get the right answer, and did it reason the right
-  way. Trajectory eval is the one people forget."*
-- *"Offline eval gates the deploy; online eval watches production asynchronously; the only
-  evaluation in the user's hot path is guardrails — plus a verifier if you're paying for
-  test-time compute."*
-- *"Production telemetry feeds two things: the training data, and the eval set — so every
-  real failure becomes a regression test and can't silently come back."*
-- *"Most fixes ship in the fast loop — a prompt or retrieval change behind the eval gate.
-  Retraining is the slow loop for capability gains."*
-- *"The platform produces the trajectory substrate and runs the gates; research owns the
-  reward model and the RL. The handoff contract is the trajectory schema and the eval sets."*
-- *"The verifier in best-of-N is just a reward model — an AI judge to start, a trained one
-  when you need to run it hundreds of times cheaply."*

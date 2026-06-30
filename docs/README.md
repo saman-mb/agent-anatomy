@@ -1,21 +1,13 @@
-# python-toy Docs
+# Agent Anatomy Docs
 
-This directory contains teaching artifacts for the `python-toy` agent runtime.
+Teaching artifacts for the agent runtime.
 
 ## Contents
 
 | File | Description |
 |------|-------------|
-| [`sequence-diagrams.md`](sequence-diagrams.md) | 29 Mermaid sequence diagrams covering every major scenario the toy can demo |
+| [`sequence-diagrams.md`](sequence-diagrams.md) | 29 Mermaid sequence diagrams covering every major scenario |
 | [`eval-pipeline.md`](eval-pipeline.md) | How the eval pipeline works — scoring ladder, regression gate, best-of-N verifier, the flywheel |
-| [`interview-angles.md`](interview-angles.md) | Full cheat sheet — every file's interview angle + scenario probes, grouped into 8 layers |
-| [`interview-quickref.md`](interview-quickref.md) | Scannable version — layers, L&G mapping, Azure stack + GCP, gotcha curveballs, eval-pipeline plan |
-| [`interview-1page-cram.md`](interview-1page-cram.md) | The final-glance cram sheet — distils everything to read right before walking in |
-| [`interview-explainers.md`](interview-explainers.md) | Confidence builders — what/why/how-I'd-build-it for the concepts to articulate cold (LangGraph, mesh, RAG/GraphRAG, eval pipeline, idempotency, gRPC/protobuf, etc.) |
-| [`interview-deepmind.md`](interview-deepmind.md) | Google DeepMind context (mission, Gemini, AlphaProof, Frontier Safety, the agent stack) + sharp questions to ask at the end |
-| [`interview-cv-questions.md`](interview-cv-questions.md) | Anticipated grilling on the L&G CV — FCA/regulated, safety, governance, the chatbot, scaling 1→50, platform adoption |
-
-See also (repo-level docs): [`tier-status.md`](../../docs/tier-status.md) (what's built vs not), [`tooling-map.md`](../../docs/tooling-map.md) (OSS/Azure/GCP/AWS), [`glossary.md`](../../docs/glossary.md), [`architecture.md`](../../docs/architecture.md).
 
 ## Diagram Index
 

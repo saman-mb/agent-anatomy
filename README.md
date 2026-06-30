@@ -1,20 +1,58 @@
-# Agent Runtime — a minimal agent platform in 6 files
+# Agent Anatomy
 
 A teaching-grade agent runtime: the engine that sits between a language model and
 the real world, deciding what the model may do, doing it safely, and remembering
 what happened. Built to understand agent-platform architecture, not to ship.
 
-The whole platform is six files. Read them in order; each docstring explains the
-layer in plain English, its Azure equivalent, and what changes at scale.
+## Start here — the core six
+
+The platform starts with six files in `core/`. Read them in order; each docstring
+explains the layer in plain English, its cloud equivalent, and what changes at scale.
 
 | File | Layer | Kitchen analogy |
 |---|---|---|
-| [llm.py](llm.py) | reasoning — JSON-mode model adapter, graceful fallback | head chef |
-| [tools.py](tools.py) | capabilities — runtime registry, per-tool auth, versioning | knife rack |
-| [state.py](state.py) | durable memory — SQLite, checkpoint every step | order tickets |
-| [agent.py](agent.py) | orchestration — the perceive→think→act→observe loop | kitchen workflow |
-| [sandbox.py](sandbox.py) | isolation — Docker-isolated code execution | hygiene station |
-| [main.py](main.py) | composition — wiring + demo runner | the pass |
+| [core/llm.py](core/llm.py) | reasoning — JSON-mode model adapter, graceful fallback | head chef |
+| [core/tools.py](core/tools.py) | capabilities — runtime registry, per-tool auth, versioning | knife rack |
+| [core/state.py](core/state.py) | durable memory — SQLite, checkpoint every step | order tickets |
+| [core/agent.py](core/agent.py) | orchestration — the perceive→think→act→observe loop | kitchen workflow |
+| [core/sandbox.py](core/sandbox.py) | isolation — Docker-isolated code execution | hygiene station |
+| [core/main.py](core/main.py) | composition — wiring + demo runner | the pass |
+
+## Then go deeper — the extended modules
+
+Once the core clicks, the remaining modules show what production agent platforms
+actually need. Each one is self-contained — read the ones that interest you.
+
+| Package | Module | What it covers |
+|---|---|---|
+| `memory/` | [memory.py](memory/memory.py) | Long-term memory with hybrid search (vector + BM25) |
+| `memory/` | [hybrid_search.py](memory/hybrid_search.py) | Vector + keyword search fusion |
+| `memory/` | [context_window.py](memory/context_window.py) | Context window management — truncation, summarization |
+| `safety/` | [guardrails.py](safety/guardrails.py) | Input/output guardrails — content filtering, PII redaction |
+| `safety/` | [model_guardrail.py](safety/model_guardrail.py) | Model-level safety — refusal, topic blocking |
+| `safety/` | [hitl.py](safety/hitl.py) | Human-in-the-loop — approval gates, escalation |
+| `safety/` | [verifier.py](safety/verifier.py) | Output verification — fact-checking, consistency |
+| `safety/` | [circuit_breaker.py](safety/circuit_breaker.py) | Reliability — circuit breaker pattern for failing services |
+| `orchestration/` | [router.py](orchestration/router.py) | Request routing — load balancing, model selection |
+| `orchestration/` | [gateway.py](orchestration/gateway.py) | API gateway — auth, rate limiting, request shaping |
+| `orchestration/` | [subagents.py](orchestration/subagents.py) | Multi-agent orchestration — delegation, result merging |
+| `orchestration/` | [a2a.py](orchestration/a2a.py) | Agent-to-agent communication protocol |
+| `orchestration/` | [ralph.py](orchestration/ralph.py) | Ralph — the recursive agent loop |
+| `orchestration/` | [parallel_tools.py](orchestration/parallel_tools.py) | Concurrent tool execution |
+| `orchestration/` | [tree_search.py](orchestration/tree_search.py) | Planning — tree-of-thought reasoning |
+| `orchestration/` | [agent_graph.py](orchestration/agent_graph.py) | Agent graph — state machine orchestration |
+| `observability/` | [trace.py](observability/trace.py) | Structured traces, spans, latency tracking |
+| `observability/` | [flywheel.py](observability/flywheel.py) | Feedback loop — logging, metrics, continuous improvement |
+| `observability/` | [hooks.py](observability/hooks.py) | Lifecycle hooks — pre/post execution callbacks |
+| `integrations/` | [mcp_client.py](integrations/mcp_client.py) | MCP client — connecting to external tool servers |
+| `integrations/` | [mcp_server.py](integrations/mcp_server.py) | MCP server — exposing tools via Model Context Protocol |
+| `integrations/` | [skills.py](integrations/skills.py) | Skill registry — dynamic capability loading |
+| `ops/` | [tenant.py](ops/tenant.py) | Multi-tenancy — isolation, per-tenant config |
+| `ops/` | [prompt_registry.py](ops/prompt_registry.py) | Prompt management — versioning, A/B testing |
+| `ops/` | [evals.py](ops/evals.py) | Evaluation pipeline — grading agent outputs against test cases |
+
+Demos and walkthroughs live in `demos/`. See [demos/README.md](demos/README.md)
+for a learning path — start with `demo_platform.py`.
 
 Architecture diagrams (toy vs. production) are in [docs/architecture.md](docs/architecture.md).
 
